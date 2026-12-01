@@ -1586,8 +1586,8 @@ class BrowserManager:
         Get an existing page by its CDP target ID.
 
         This is used when connecting to a pre-created browser context with an existing page.
-        Playwright may not immediately see targets created via raw CDP commands, so we
-        use CDP to get all targets and find the matching one.
+        Playwright pages do not expose their CDP target ID, so each page is asked for it
+        with Target.getTargetInfo over its own CDP session.
 
         Args:
             context: The browser context to search in
@@ -1597,35 +1597,21 @@ class BrowserManager:
             Page object if found, None otherwise
         """
         try:
-            # First check if Playwright already sees the page
-            for page in context.pages:
-                # Playwright's internal target ID might match
-                if hasattr(page, '_impl_obj') and hasattr(page._impl_obj, '_target_id'):
-                    if page._impl_obj._target_id == target_id:
-                        return page
-
-            # If not found, try using CDP to get targets
-            if hasattr(self.browser, '_impl_obj') and hasattr(self.browser._impl_obj, '_connection'):
-                cdp_session = await context.new_cdp_session(context.pages[0] if context.pages else None)
-                if cdp_session:
+            # Playwright may not have attached to a target created via raw CDP yet,
+            # so look a few times before giving up.
+            for attempt in range(10):
+                for page in context.pages:
                     try:
-                        result = await cdp_session.send("Target.getTargets")
-                        targets = result.get("targetInfos", [])
-                        for target in targets:
-                            if target.get("targetId") == target_id:
-                                # Found the target - if it's a page type, we can use it
-                                if target.get("type") == "page":
-                                    # The page exists, let Playwright discover it
-                                    await asyncio.sleep(0.1)
-                                    # Refresh pages list
-                                    if context.pages:
-                                        return context.pages[0]
-                    finally:
-                        await cdp_session.detach()
-
-            # Fallback: if there are any pages now, return the first one
-            if context.pages:
-                return context.pages[0]
+                        cdp_session = await context.new_cdp_session(page)
+                        try:
+                            info = await cdp_session.send("Target.getTargetInfo")
+                        finally:
+                            await cdp_session.detach()
+                    except Exception:
+                        continue  # page closed meanwhile, or not inspectable
+                    if info.get("targetInfo", {}).get("targetId") == target_id:
+                        return page
+                await asyncio.sleep(0.1)
 
             return None
         except Exception as e:
