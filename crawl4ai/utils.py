@@ -3231,8 +3231,9 @@ def preprocess_html_for_schema(html_content, text_threshold=100, attr_value_thre
             
             # Process each attribute
             for attrib in list(element.attrib.keys()):
-                # Keep if it's essential or starts with data-
-                if not (attrib in attribs_to_keep or attrib.startswith('data-')):
+                # Keep what a selector can use (role, aria-*, href, custom attributes); drop
+                # inline styles and event handlers, which no selector needs.
+                if attrib not in attribs_to_keep and (attrib == 'style' or attrib.startswith('on')):
                     element.attrib.pop(attrib)
                 # Truncate long attribute values except for selectors
                 elif attrib not in attributes_hates_truncate and len(element.attrib[attrib]) > attr_value_threshold:
