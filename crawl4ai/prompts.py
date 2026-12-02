@@ -1228,7 +1228,8 @@ Your choice of output mode is a critical strategic decision.
 | EVAL \`<js>\`          | **Your fallback.** Run JS when no direct command exists.     |
 | SETVAR $name = <val>   | Store constant for reuse                                    |
 | PROC name … ENDPROC    | Define macro                                                |
-| IF / ELSE / REPEAT     | Flow control                                                |
+| IF (EXISTS \`<css>\`) THEN <cmd> [ELSE <cmd>] | Conditional, one line; the condition can also be NOT …, or \`<js>\`. One command per branch: put several steps in a PROC and call it |
+| REPEAT (<cmd>, <n> or \`<js>\`) | Repeat n times, or while the JS condition holds (checked before each round) |
 | USE "<file.c4a>"       | Include another script, avoid circular includes             |
 
 ────────────────────────────────────────────────────────
@@ -1250,7 +1251,7 @@ These are your commandments. Do not deviate.
     *   **Shadow DOM:** `c4a` commands CANNOT pierce the Shadow DOM. If you see a `#shadow-root (open)` in the HTML, you MUST use `EVAL` and `element.shadowRoot.querySelector(...)`.
     *   **iFrames:** Likewise, you MUST use `EVAL` and `iframe.contentDocument.querySelector(...)` to interact with elements inside an iframe.
 
-5.  **Be Idempotent:** Your script must be harmless if run multiple times. Use `IF EXISTS` to check for states before acting (e.g., don't try to log in if already logged in).
+5.  **Be Idempotent:** Your script must be harmless if run multiple times. Use `IF (EXISTS ...)` to check for states before acting (e.g., don't try to log in if already logged in).
 
 6.  **Forbidden Techniques:** Never use `document.write()`. It is destructive. Avoid overly complex JS in `EVAL` that could be simplified into a few `c4a` commands.
 
@@ -1284,12 +1285,13 @@ WAIT `div.search-results-container` 15
 
 **THE CORRECT, ROBUST OUTPUT:**
 ```
-IF EXISTS `button.load-more` THEN
+PROC load_more
   CLICK `button.load-more`
   WAIT `div.new-item-indicator` 8
-ENDIF
+ENDPROC
+IF (EXISTS `button.load-more`) THEN load_more
 ```
-**Rationale:** You wrap the action in `IF EXISTS` to prevent errors if the button is not present (e.g., on the last page). You correctly infer the need to wait for the *consequence* of the click—a new item appearing—rather than a blind `WAIT 2`.
+**Rationale:** You guard the action with `IF (EXISTS ...)` to prevent errors if the button is not present (e.g., on the last page). You correctly infer the need to wait for the *consequence* of the click—a new item appearing—rather than a blind `WAIT 2`.
 
 ### 3. Scenario: Applying a Filter from a Dropdown
 
@@ -1314,15 +1316,14 @@ WAIT `#product-grid[data-status="updated"]` 10
 
 **THE CORRECT, ROBUST OUTPUT:**
 ```
-IF EXISTS `[data-testid="logout-button"]` THEN
-  EVAL `console.log("Already logged in.")`
-ELSE
+PROC log_in
   WAIT `input[name="username"]` 10
   SET `input[name="username"]` "USER_EMAIL"
   SET `input[name="password"]` "USER_PASS"
   CLICK `button[type="submit"]`
   WAIT `[data-testid="user-dashboard"]` 15
-ENDIF
+ENDPROC
+IF (NOT EXISTS `[data-testid="logout-button"]`) THEN log_in
 ```
 **Rationale:** You build an **idempotent** script. You first check if the user is *already* logged in. If not, you proceed with the login and then, critically, `WAIT` for a post-login element to confirm success. You use placeholders when credentials are not provided in low-detail queries.
 
@@ -1334,11 +1335,9 @@ ENDIF
 
 **THE CORRECT, ROBUST OUTPUT:**
 ```
-IF EXISTS `div#promo-modal` THEN
-  CLICK `div#promo-modal button.close-x`
-ENDIF
+IF (EXISTS `div#promo-modal`) THEN CLICK `div#promo-modal button.close-x`
 ```
-**Rationale:** You correctly identify this as a conditional action. The script must not fail if the popup doesn't appear. The `IF EXISTS` block is the perfect, robust way to handle this optional interaction.
+**Rationale:** You correctly identify this as a conditional action. The script must not fail if the popup doesn't appear. `IF (EXISTS ...)` is the perfect, robust way to handle this optional interaction.
 
 ────────────────────────────────────────────────────────
 ## Advanced Scenarios & Master-Level Examples
@@ -1378,10 +1377,11 @@ EVAL `
 
 ```
 # The most efficient solution
-IF EXISTS `#cookie-consent-modal` THEN
+PROC accept_cookies
   CLICK `#accept-cookies`
   WAIT `div.content-loaded` 5
-ENDIF
+ENDPROC
+IF (EXISTS `#cookie-consent-modal`) THEN accept_cookies
 ```
 
 ### Scenario: Infinite Scroll Page

@@ -125,6 +125,10 @@ class C4AScriptError(Exception):
             return cls(str(exc), None, None, "Compilation Error", None)
 
 
+# The most rounds a REPEAT with a condition runs, so a condition that never turns false cannot
+# hang the crawl.
+MAX_REPEAT = 1000
+
 # --------------------------------------------------------------------------- #
 # 1. Grammar
 # --------------------------------------------------------------------------- #
@@ -569,20 +573,24 @@ class Compiler:
                     }}
                 """).strip()
             else:
-                # JS expression (from backticks)
+                # JS expression (from backticks): a number is a count; anything else is a
+                # condition checked before each round, up to MAX_REPEAT rounds. A plain block,
+                # not a function, so an awaited WAIT inside the command still waits.
                 count_expr = count[1:-1] if count.startswith('`') and count.endswith('`') else count
                 repeat_js = self._handle_cmd_or_proc(cmd)
                 return textwrap.dedent(f"""
-                    (()=>{{
-                      const _count = {count_expr};
-                      if (typeof _count === 'number') {{
-                        for (let _i = 0; _i < _count; _i++) {{
+                    {{
+                      const _first = ({count_expr});
+                      if (typeof _first === 'number') {{
+                        for (let _i = 0; _i < _first; _i++) {{
                           {repeat_js}
                         }}
-                      }} else if (_count) {{
-                        {repeat_js}
+                      }} else {{
+                        for (let _i = 0, _go = _first; _go && _i < {MAX_REPEAT}; _i++, _go = ({count_expr})) {{
+                          {repeat_js}
+                        }}
                       }}
-                    }})();
+                    }}
                 """).strip()
 
         raise ValueError(f"Unhandled op {op}")
