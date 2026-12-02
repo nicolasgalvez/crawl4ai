@@ -681,14 +681,15 @@ REPEAT (<command>, `<condition>`)
 
 **Examples:**
 ```c4a
-REPEAT (SCROLL DOWN 500, `document.querySelector(".load-more")`)
-REPEAT (PRESS ArrowDown, `window.scrollY < document.body.scrollHeight`)
+REPEAT (CLICK `.load-more`, `document.querySelector(".load-more") !== null`)
+REPEAT (PRESS ArrowDown, `window.scrollY + window.innerHeight < document.body.scrollHeight`)
 ```
 
 **Notes:**
 - Condition checked before each iteration
 - JavaScript condition must return boolean
-- Be careful to avoid infinite loops
+- A condition must turn false through what the command does; one that never does stops after 1000 rounds
+- To pause between rounds, repeat a `PROC` that ends with `WAIT`
 
 ### 💾 Variables and Data
 
@@ -914,10 +915,14 @@ WAIT `.dashboard` 10
 ### Infinite Scroll
 ```c4a
 # Load all content with infinite scroll
-GO /products
+GO https://example.com/products
 
-# Scroll and load more content
-REPEAT (SCROLL DOWN 500, `document.querySelector(".load-more")`)
+# Click "Load more" until it is gone, waiting for each batch
+PROC load_more
+  CLICK `.load-more`
+  WAIT 1
+ENDPROC
+REPEAT (load_more, `document.querySelector(".load-more") !== null`)
 
 # Alternative: Fixed number of scrolls
 REPEAT (SCROLL DOWN 800, 10)
